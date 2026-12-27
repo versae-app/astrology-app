@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+    types: [opened, reopened]
+  workflow_dispatch:
+
+# One run per branch at a time: a newer push cancels the older run.
+# main is never cancelled, so every merge gets a build.
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ (github.head_ref || github.ref_name) != 'main' }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-and-test:
+    name: Build & test
+    runs-on: [self-hosted, macOS, xcode-27]
+    timeout-minutes: 30
+    env:
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Build, test & package
+        run: scripts/ci.sh
+
+      - name: Upload simulator build
+        uses: actions/upload-artifact@v7
+        with:
+          name: versae-simulator
+          path: build/Versae-simulator.zip
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: build/TestResults.xcresult
+          retention-days: 7
+
+      - name: Post build to pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/pr-comment.sh
