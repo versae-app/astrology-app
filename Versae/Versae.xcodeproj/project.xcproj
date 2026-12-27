@@ -12,11 +12,13 @@
   },
   "files": [
     { "kind": "folder", "path": "Versae", "target-membership": [ "Versae" ] },
+    { "kind": "folder", "path": "VersaeTests", "target-membership": [ "VersaeTests" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Versae.app", "id": "9081966830E1922E00118C27", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/VersaeTests.xctest", "id": "9081966A30E1922E00118C27", "type": "wrapper.cfbundle", "index": false },
       ],
     },
   ],
@@ -57,6 +59,34 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    }, {
+      "name": "VersaeTests",
+      "id": "9081966930E1922E00118C27",
+      "product": "Products/VersaeTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "Versae",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.versae.VersaeTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "NO",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Versae.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Versae",
       },
     },
   ],
