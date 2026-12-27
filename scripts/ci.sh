@@ -52,7 +52,8 @@ if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
     xcrun xcresulttool get test-results summary --path "$OUT/TestResults.xcresult" | python3 -c '
 import json, sys
 s = json.load(sys.stdin)
-print(f"==> Tests {s[\"result\"].lower()}: {s[\"passedTests\"]} passed, {s[\"failedTests\"]} failed, {s[\"skippedTests\"]} skipped")'
+print("==> Tests {}: {} passed, {} failed, {} skipped".format(
+    s["result"].lower(), s["passedTests"], s["failedTests"], s["skippedTests"]))'
 fi
 
 echo "==> Packaging simulator build"
