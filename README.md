@@ -2,14 +2,16 @@
 
 [![CI](https://github.com/versae-app/astrology-app/actions/workflows/ci.yml/badge.svg)](https://github.com/versae-app/astrology-app/actions/workflows/ci.yml)
 
-Versae — an astrology iPhone app built with SwiftUI.
+Versae — an astrology iPhone app built with SwiftUI. Supports iOS 26.0 and later.
 
-Requires **Xcode 27.3+** with the iOS 27.3 Simulator. Open `Versae/Versae.xcodeproj` and press ▶︎.
+Open `Versae/Versae.xcodeproj` in Xcode 26.6 or later and press ▶︎.
+
+**Keep the project compatible with Xcode 26.6.** CI builds with it. If Xcode offers to convert or upgrade the project format, click **Don't Convert**, and don't use APIs newer than iOS 26 without an `if #available` check.
 
 ## Workflow
 
 1. Create a branch, commit, and push.
-2. CI builds the app and runs the tests on every push (about 1–3 minutes). The result shows as ✅/❌ on the commit and PR.
+2. CI builds the app and runs the tests on every push. The result shows as ✅/❌ on the commit and PR.
 3. Open a pull request. Once tests pass, CI comments on the PR with a dev build.
 4. Try that build in the simulator without checking out the branch:
 
@@ -19,7 +21,7 @@ scripts/try-build.sh my-branch   # any branch
 scripts/try-build.sh             # latest main
 ```
 
-5. Merge when it looks good.
+5. Merge when CI is green. `main` won't accept a merge otherwise.
 
 ## Scripts
 
@@ -31,11 +33,18 @@ scripts/try-build.sh             # latest main
 
 ## How CI works
 
-- Workflow: `.github/workflows/ci.yml`.
-- Builds run on our own Mac (a self-hosted GitHub Actions runner labeled `xcode-27`), not GitHub's servers. GitHub's Mac servers don't have Xcode 27 yet, and at our volume they'd cost far more.
+- Workflow: `.github/workflows/ci.yml`. Runs on GitHub-hosted Macs (`macos-26`, Xcode 26.6). Every run gets a fresh, isolated machine, and runs are free because the repo is public.
+- Each run builds once, runs the unit tests on that build, then packages the `.app` for the simulator.
 - A new push to a branch cancels that branch's older run, so bursts of commits don't queue up. `main` builds are never cancelled.
-- Pushes that only change Markdown or `docs/` skip CI.
-- Each run uses its own throwaway simulator, so runs never interfere with each other.
 - Simulator builds are kept for 14 days. If tests fail, the test results are uploaded for 7 days (open the `.xcresult` in Xcode).
 
-**Keep this repo private while it uses a self-hosted runner.** On a public repo, anyone could open a PR that runs code on our build Mac.
+## Security
+
+The repo is public, so:
+
+- CI runs on GitHub's isolated machines, never on our own computers.
+- GitHub requires a maintainer to approve workflow runs from outside contributors. Read the code before approving.
+- Only GitHub's own actions are allowed, and they're pinned to exact versions.
+- The workflow token is read-only apart from commenting on PRs. PRs from forks get no write access.
+- Secret scanning blocks pushes that contain passwords or API keys. Never commit secrets — anyone can read this repo.
+- `main` is protected: changes go through a PR, CI must pass, and force-pushes and deletion are blocked.

@@ -4,7 +4,8 @@
 #   scripts/ci.sh              build + test + package
 #   SKIP_TESTS=1 scripts/ci.sh build + package only
 #
-# Each run uses its own throwaway simulator, so several runs can happen at once.
+# Tests run on a dedicated simulator (one per CI runner, one for local runs) that is
+# reused between runs, so it's already set up, and shut down afterwards to free memory.
 # Output goes to build/:
 #   build/Versae-simulator.zip   the app, ready for scripts/try-build.sh
 #   build/TestResults.xcresult   test results (open in Xcode for details)
@@ -15,18 +16,29 @@ PROJECT="$ROOT/Versae/Versae.xcodeproj"
 SCHEME="Versae"
 DEVICE_TYPE="${DEVICE_TYPE:-iPhone 17}"
 OUT="$ROOT/build"
-DERIVED="$OUT/DerivedData"
+DERIVED="${DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/Versae-ci}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 echo "==> $(xcodebuild -version | head -1), $(sw_vers -productName) $(sw_vers -productVersion)"
 
-SIM_NAME="versae-ci-${GITHUB_RUN_ID:-local}-$$"
-SIM_ID="$(xcrun simctl create "$SIM_NAME" "$DEVICE_TYPE")"
-cleanup() { xcrun simctl delete "$SIM_ID" >/dev/null 2>&1 || true; }
+SIM_NAME="versae-ci-${RUNNER_NAME:-local}"
+SIM_ID="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+for ds in json.load(sys.stdin)["devices"].values():
+    for d in ds:
+        if d["name"] == sys.argv[1]:
+            print(d["udid"]); raise SystemExit
+' "$SIM_NAME")"
+if [[ -z "$SIM_ID" ]]; then
+    SIM_ID="$(xcrun simctl create "$SIM_NAME" "$DEVICE_TYPE")"
+    echo "==> Created simulator $SIM_NAME ($DEVICE_TYPE)"
+fi
+cleanup() { xcrun simctl shutdown "$SIM_ID" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-echo "==> Using throwaway simulator $SIM_NAME ($DEVICE_TYPE)"
+echo "==> Booting simulator $SIM_NAME"
+xcrun simctl bootstatus "$SIM_ID" -b >/dev/null
 
 XCODEBUILD=(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug
     -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath "$DERIVED")
@@ -37,6 +49,10 @@ echo "==> Building"
 if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
     echo "==> Testing"
     "${XCODEBUILD[@]}" test-without-building -resultBundlePath "$OUT/TestResults.xcresult"
+    xcrun xcresulttool get test-results summary --path "$OUT/TestResults.xcresult" | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+print(f"==> Tests {s[\"result\"].lower()}: {s[\"passedTests\"]} passed, {s[\"failedTests\"]} failed, {s[\"skippedTests\"]} skipped")'
 fi
 
 echo "==> Packaging simulator build"
