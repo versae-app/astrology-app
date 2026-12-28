@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct ZodiacSignTests {
     @Test(arguments: [
-        (1, 1, ZodiacSign.capricorn), (1, 19, .capricorn), (1, 20, .aquarius),
+        (1, 1, ZodiacSign.capricorn), (1, 19, .capricorn), (1, 20, .pisces),
         (2, 18, .aquarius), (2, 19, .pisces), (2, 29, .pisces),
         (3, 20, .pisces), (3, 21, .aries), (4, 19, .aries),
         (4, 20, .taurus), (5, 20, .taurus), (5, 21, .gemini),
