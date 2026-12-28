@@ -22,7 +22,8 @@ scripts/try-build.sh $PR
 \`\`\`"
 
 EXISTING="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-    --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -1)"
+    --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id")"
+EXISTING="${EXISTING%%$'\n'*}"
 if [[ -n "$EXISTING" ]]; then
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING" -f body="$BODY" >/dev/null
     echo "Updated dev build comment on PR #$PR"

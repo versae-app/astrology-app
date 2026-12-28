@@ -21,7 +21,10 @@ DERIVED="${DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/Versae-c
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-echo "==> $(xcodebuild -version | head -1), $(sw_vers -productName) $(sw_vers -productVersion)"
+# Read the full output: piping xcodebuild into `head` makes it crash with a broken pipe.
+XCODE_VERSION="$(xcodebuild -version)"
+XCODE_VERSION="${XCODE_VERSION%%$'\n'*}"
+echo "==> $XCODE_VERSION, $(sw_vers -productName) $(sw_vers -productVersion)"
 
 SIM_NAME="versae-ci-${RUNNER_NAME:-local}"
 SIM_ID="$(xcrun simctl list devices available -j | python3 -c '
@@ -37,18 +40,25 @@ if [[ -z "$SIM_ID" ]]; then
 fi
 cleanup() { xcrun simctl shutdown "$SIM_ID" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+# Start booting now; it finishes while the app builds. Booting an already-booted simulator fails harmlessly.
 echo "==> Booting simulator $SIM_NAME"
-xcrun simctl bootstatus "$SIM_ID" -b >/dev/null
+xcrun simctl boot "$SIM_ID" 2>/dev/null || true
 
+# The simulator supports both arm64 and x86_64; pin the host architecture so the
+# destination is unambiguous and build and test always use the same one.
 XCODEBUILD=(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug
-    -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath "$DERIVED")
+    -destination "platform=iOS Simulator,id=$SIM_ID,arch=$(uname -m)" -derivedDataPath "$DERIVED")
 
 echo "==> Building"
 "${XCODEBUILD[@]}" build-for-testing
 
 if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
+    xcrun simctl bootstatus "$SIM_ID" >/dev/null
     echo "==> Testing"
-    "${XCODEBUILD[@]}" test-without-building -resultBundlePath "$OUT/TestResults.xcresult"
+    # Run on the simulator booted above. Parallel testing would clone and cold-boot a new
+    # simulator instead; Swift Testing still runs the tests in parallel inside the app.
+    "${XCODEBUILD[@]}" test-without-building -parallel-testing-enabled NO \
+        -resultBundlePath "$OUT/TestResults.xcresult"
     xcrun xcresulttool get test-results summary --path "$OUT/TestResults.xcresult" | python3 -c '
 import json, sys
 s = json.load(sys.stdin)
@@ -64,7 +74,7 @@ cat > "$OUT/build-info.txt" <<EOF
 branch=$BRANCH
 commit=$COMMIT
 built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-xcode=$(xcodebuild -version | head -1)
+xcode=$XCODE_VERSION
 EOF
 STAGE="$OUT/package"
 mkdir -p "$STAGE"

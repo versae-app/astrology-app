@@ -2,15 +2,18 @@ name: CI
 
 on:
   push:
+  # Includes new commits on PRs (synchronize), which fork PRs need because pushes to a
+  # fork don't trigger `push` here. For our own branches the PR run and the push run
+  # share a concurrency group below, so each commit is still built only once.
   pull_request:
-    types: [opened, reopened]
   workflow_dispatch:
 
-# One run per branch at a time: a newer push cancels the older run.
+# One run per branch at a time: a newer run cancels the older one.
+# Fork PRs get their own group so they can't collide with our branches of the same name.
 # main is never cancelled, so every merge gets a build.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: ${{ (github.head_ref || github.ref_name) != 'main' }}
+  group: ci-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
