@@ -1,0 +1,100 @@
+name: CI
+
+# Each commit is built exactly once:
+# - Branches in this repo are built by their `push` run.
+# - Pull requests from forks are built by their `pull_request` run (pushes to a fork
+#   don't trigger `push` here).
+# - For our own PRs the `pull_request` run skips the build. GitHub reports the skipped
+#   job as passing, so the push run's result is what gates the merge.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# One run per event and branch at a time: a newer run cancels the older one.
+# Push and PR runs use separate groups so they never cancel each other, and fork PRs
+# get their own group so they can't collide with our branches of the same name.
+# main is never cancelled, so every merge gets a build.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-and-test:
+    name: Build & test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    # GitHub-hosted Mac: a fresh, isolated machine for every run.
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # Oldest Xcode we support. Keep the project buildable with this version.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Build, test & package
+        run: scripts/ci.sh
+
+      - name: Upload simulator build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: versae-simulator
+          path: build/Versae-simulator.zip
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: build/TestResults.xcresult
+          retention-days: 7
+
+      - name: Post build to pull request
+        # Fork PRs get a read-only token, so they can't comment.
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/pr-comment.sh
+
+  # When one of our PRs is opened after its branch was already built, the push run found
+  # no PR to comment on. Point the new PR at that build instead of building again.
+  pr-comment:
+    name: Dev build comment
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.action != 'synchronize'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Post latest build to pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.head_ref }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push \
+            --commit "$COMMIT" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [[ -z "$RUN_ID" ]]; then
+            echo "No finished build of ${COMMIT:0:7} yet; its push run will comment when it finishes."
+            exit 0
+          fi
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" scripts/pr-comment.sh
