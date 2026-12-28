@@ -34,9 +34,11 @@ scripts/try-build.sh             # latest main
 ## How CI works
 
 - Workflow: `.github/workflows/ci.yml`. Runs on GitHub-hosted Macs (`macos-26`, Xcode 26.6). Every run gets a fresh, isolated machine, and runs are free because the repo is public.
+- Each commit is built once. Our own branches are built by their push. PRs from forks are built by the PR itself, and for our own PRs the PR's copy of "Build & test" shows as skipped.
 - Each run builds once, runs the unit tests on that build, then packages the `.app` for the simulator.
 - A new push to a branch cancels that branch's older run, so bursts of commits don't queue up. `main` builds are never cancelled.
 - Simulator builds are kept for 14 days. If tests fail, the test results are uploaded for 7 days (open the `.xcresult` in Xcode).
+- If a run fails with "The job was not acquired by Runner", GitHub had no free Mac. Nothing is wrong with the code; click **Re-run failed jobs** on the run.
 
 ## Security
 
