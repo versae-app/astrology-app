@@ -38,7 +38,7 @@ scripts/try-build.sh             # latest main
 - Each run builds once, runs the unit tests on that build, then packages the `.app` for the simulator.
 - A new push to a branch cancels that branch's older run, so bursts of commits don't queue up. `main` builds are never cancelled.
 - Simulator builds are kept for 14 days. If tests fail, the test results are uploaded for 7 days (open the `.xcresult` in Xcode).
-- If a run fails with "The job was not acquired by Runner", GitHub had no free Mac. Nothing is wrong with the code; click **Re-run failed jobs** on the run.
+- If a run fails with "The job was not acquired by Runner", GitHub had no free Mac. Nothing is wrong with the code. `.github/workflows/retry-no-runner.yml` re-runs it automatically (up to 2 times). If it still fails after that, click **Re-run failed jobs** on the run. Build and test failures are never retried automatically.
 
 ## Security
 
