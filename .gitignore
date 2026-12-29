@@ -63,3 +63,9 @@ fastlane/test_output
 
 # Local and CI build output (scripts/ci.sh)
 build/
+
+# Local secrets (see .env.example)
+.env
+
+# Supabase CLI cache
+supabase/.temp/
