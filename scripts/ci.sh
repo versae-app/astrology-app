@@ -17,6 +17,7 @@ SCHEME="Versae"
 DEVICE_TYPE="${DEVICE_TYPE:-iPhone 17}"
 OUT="$ROOT/build"
 DERIVED="${DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/Versae-ci}"
+PACKAGES="${SOURCE_PACKAGES_PATH:-$DERIVED/SourcePackages}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -47,7 +48,12 @@ xcrun simctl boot "$SIM_ID" 2>/dev/null || true
 # The simulator supports both arm64 and x86_64; pin the host architecture so the
 # destination is unambiguous and build and test always use the same one.
 XCODEBUILD=(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug
-    -destination "platform=iOS Simulator,id=$SIM_ID,arch=$(uname -m)" -derivedDataPath "$DERIVED")
+    -destination "platform=iOS Simulator,id=$SIM_ID,arch=$(uname -m)" -derivedDataPath "$DERIVED"
+    -clonedSourcePackagesDirPath "$PACKAGES" -onlyUsePackageVersionsFromResolvedFile)
+
+# Use exactly the package versions in Package.resolved; fails if it's out of date.
+echo "==> Resolving packages"
+"${XCODEBUILD[@]}" -resolvePackageDependencies
 
 echo "==> Building"
 "${XCODEBUILD[@]}" build-for-testing
