@@ -1,0 +1,42 @@
+name: Retry CI without a runner
+
+# GitHub sometimes has no free Mac, so a CI job is never started and fails with
+# "The job was not acquired by Runner". Re-run those jobs automatically, up to 2 times.
+# Runs that failed for any other reason (build or test failures) are never retried.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Re-run jobs that never got a runner
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Re-run if no runner was available
+        run: |
+          FAILED_JOBS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')"
+          if [[ -z "$FAILED_JOBS" ]]; then
+            echo "No failed jobs in run $RUN_ID."
+            exit 0
+          fi
+          for JOB in $FAILED_JOBS; do
+            MESSAGES="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$JOB/annotations" --jq '.[].message')"
+            if [[ "$MESSAGES" != *"was not acquired by Runner"* ]]; then
+              echo "Job $JOB failed for another reason; leaving run $RUN_ID for a person to look at."
+              exit 0
+            fi
+          done
+          echo "No runner was available for run $RUN_ID (attempt $ATTEMPT); re-running its failed jobs."
+          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
