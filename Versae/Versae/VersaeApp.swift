@@ -9,9 +9,18 @@ import SwiftUI
 
 @main
 struct VersaeApp: App {
+    @State private var model: AppModel = {
+        let client = SupabaseConfig.makeClient()
+        return AppModel(auth: SupabaseAuthService(client: client), profiles: SupabaseProfileStore(client: client))
+    }()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(model: model)
+                .task { await model.start() }
+                .onOpenURL { url in
+                    Task { await model.openSignInLink(url) }
+                }
         }
     }
 }

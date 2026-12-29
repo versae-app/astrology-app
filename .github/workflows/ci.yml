@@ -40,7 +40,16 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
+      # Swift packages (e.g. Supabase) only change when Package.resolved does.
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+
       - name: Build, test & package
+        env:
+          SOURCE_PACKAGES_PATH: ${{ runner.temp }}/SourcePackages
         run: scripts/ci.sh
 
       - name: Upload simulator build

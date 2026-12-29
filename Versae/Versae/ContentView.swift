@@ -8,38 +8,46 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var birthday = Calendar.current.date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? .now
-
-    private var sign: ZodiacSign { ZodiacSign.sign(for: birthday) }
+    @Bindable var model: AppModel
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Your birthday") {
-                    DatePicker("Birthday", selection: $birthday, in: ...Date.now, displayedComponents: .date)
-                }
-
-                Section("Your sign") {
-                    VStack(spacing: 8) {
-                        Text(sign.symbol)
-                            .font(.system(size: 72))
-                        Text(sign.name)
-                            .font(.largeTitle.bold())
-                        Text(sign.dateRange)
-                            .foregroundStyle(.secondary)
-                        Label(sign.element.name, systemImage: "sparkles")
-                            .font(.headline)
-                            .foregroundStyle(.tint)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical)
+        Group {
+            switch model.state {
+            case .loading:
+                ProgressView()
+            case .signedOut:
+                SignInView(auth: model.auth)
+            case .onboarding:
+                OnboardingView { draft in try await model.completeOnboarding(draft) }
+            case .signedIn(let profile):
+                HomeView(profile: profile) { try await model.signOut() }
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Something went wrong", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try Again") { Task { await model.retry() } }
+                        .buttonStyle(.borderedProminent)
+                    Button("Sign Out") { Task { try? await model.signOut() } }
                 }
             }
-            .navigationTitle("Versae")
+        }
+        .alert("Couldn't sign in", isPresented: Binding(
+            get: { model.linkError != nil },
+            set: { if !$0 { model.linkError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.linkError ?? "")
         }
     }
 }
 
-#Preview {
-    ContentView()
+#if DEBUG
+#Preview("Signed out") {
+    let model = AppModel(auth: PreviewAuthService(), profiles: InMemoryProfileStore())
+    ContentView(model: model)
+        .task { await model.start() }
 }
+#endif

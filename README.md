@@ -30,12 +30,31 @@ scripts/try-build.sh             # latest main
 | `scripts/ci.sh` | Build, test, and package a simulator build. Exactly what CI runs — use it to check your work before pushing. |
 | `scripts/try-build.sh` | Download a CI build and open it in the simulator. `--local` opens your last `scripts/ci.sh` build. |
 | `scripts/pr-comment.sh` | Used by CI to post the dev build comment on PRs. |
+| `scripts/db-migrate.sh` | Apply new database migrations in `supabase/migrations` to Supabase. Needs `.env` (see below). |
+
+## Accounts and backend (Supabase)
+
+- Sign-in: email (magic link and 6-digit code) and Google, through Supabase Auth. Sign in with Apple comes next.
+- After first sign-in, onboarding asks for name, birth date, birth time (optional), and birth place. These are saved in the `profiles` table.
+- Code: `Versae/Versae/Auth` (sign-in), `Versae/Versae/Profile` (profiles, birth place search), `Versae/Versae/App/AppModel.swift` (signed out → onboarding → home).
+- `App/SupabaseConfig.swift` contains the project URL and the **publishable** key. Those are designed to ship in the app, because row-level security decides what each user can access. **Never commit the database password or the `service_role`/secret key.**
+
+### Database changes
+
+Database changes are SQL files in `supabase/migrations`, so every change is reviewed in a PR like code.
+
+1. One-time setup: `cp .env.example .env`, then put the database password in `SUPABASE_DB_URL`. `.env` is git-ignored.
+2. Add a migration: `supabase/migrations/<YYYYMMDDHHMMSS>_<what_it_does>.sql`.
+3. Run `scripts/db-migrate.sh`. It shows what will run and asks before applying. Already-applied migrations are skipped.
+
+Every table needs row-level security turned on, with policies, so users can only reach their own data.
 
 ## How CI works
 
 - Workflow: `.github/workflows/ci.yml`. Runs on GitHub-hosted Macs (`macos-26`, Xcode 26.6). Every run gets a fresh, isolated machine, and runs are free because the repo is public.
 - Each commit is built once. Our own branches are built by their push. PRs from forks are built by the PR itself, and for our own PRs the PR's copy of "Build & test" shows as skipped.
 - Each run builds once, runs the unit tests on that build, then packages the `.app` for the simulator.
+- Swift packages are pinned in `Package.resolved` and cached between runs. CI fails if `Package.resolved` is out of date: after changing packages in Xcode, commit the updated file.
 - A new push to a branch cancels that branch's older run, so bursts of commits don't queue up. `main` builds are never cancelled.
 - Simulator builds are kept for 14 days. If tests fail, the test results are uploaded for 7 days (open the `.xcresult` in Xcode).
 - If a run fails with "The job was not acquired by Runner", GitHub had no free Mac. Nothing is wrong with the code. `.github/workflows/retry-no-runner.yml` re-runs it automatically (up to 2 times). If it still fails after that, click **Re-run failed jobs** on the run. Build and test failures are never retried automatically.

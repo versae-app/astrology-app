@@ -1,6 +1,6 @@
 import Foundation
 
-enum ZodiacSign: String, CaseIterable, Identifiable {
+nonisolated enum ZodiacSign: String, CaseIterable, Identifiable {
     case aries, taurus, gemini, cancer, leo, virgo
     case libra, scorpio, sagittarius, capricorn, aquarius, pisces
 
